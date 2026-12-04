@@ -1,0 +1,31 @@
+--- a/target/mips/cpu.c
++++ b/target/mips/cpu.c
+@@ -662,4 +662,28 @@ static void mips_cpu_register_types(void)
+     for (i = 0; i < mips_defs_number; i++) {
+         mips_register_cpudef_type(&mips_defs[i]);
++        if (strcmp(mips_defs[i].name, "MIPS64R2-generic") == 0) {
++            static mips_def_t mips16_diag, micromips_diag;
++            mips16_diag = micromips_diag = mips_defs[i];
++            mips16_diag.name = "diag-mips64r2-mips16";
++            micromips_diag.name = "diag-mips64r2-micromips";
++            mips16_diag.insn_flags |= ASE_MIPS16;
++            micromips_diag.insn_flags |= ASE_MICROMIPS;
++            mips_register_cpudef_type(&mips16_diag);
++            mips_register_cpudef_type(&micromips_diag);
++        }
++        if (strcmp(mips_defs[i].name, "Loongson-3A4000") == 0) {
++            static mips_def_t micromips_msa_diag;
++            micromips_msa_diag = mips_defs[i];
++            micromips_msa_diag.name = "diag-mips64-micromips-msa";
++            micromips_msa_diag.insn_flags |= ASE_MICROMIPS;
++            mips_register_cpudef_type(&micromips_msa_diag);
++        }
++        if (strcmp(mips_defs[i].name, "mips64dspr2") == 0) {
++            static mips_def_t micromips_dsp_diag;
++            micromips_dsp_diag = mips_defs[i];
++            micromips_dsp_diag.name = "diag-mips64-micromips-dsp";
++            micromips_dsp_diag.insn_flags |= ASE_MICROMIPS;
++            mips_register_cpudef_type(&micromips_dsp_diag);
++        }
+     }
+ }

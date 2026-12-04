@@ -1,0 +1,11 @@
+#pragma once
+
+#define DETOURS_NOTIFY_ARM64_SAVE_BYTES 0x320
+
+#ifndef DETOURS_NOTIFY_ARM64_RED_ZONE
+#ifdef _DARWIN
+#define DETOURS_NOTIFY_ARM64_RED_ZONE 128
+#else
+#define DETOURS_NOTIFY_ARM64_RED_ZONE 0
+#endif
+#endif

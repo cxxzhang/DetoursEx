@@ -1,0 +1,27 @@
+--- a/target/mips/tcg/micromips_translate.c.inc
++++ b/target/mips/tcg/micromips_translate.c.inc
+@@ -2688,6 +2688,24 @@
+             goto do_addi;
+         }
+         break;
++#ifdef TARGET_MIPS64
++    case POOL32S:
++        if ((ctx->opcode & 0x7ff) != 0x150) {
++            gen_reserved_instruction(ctx);
++            break;
++        }
++        check_insn_opc_removed(ctx, ISA_MIPS_R6);
++        check_insn(ctx, ISA_MIPS3);
++        check_mips_64(ctx);
++        gen_arith(ctx, OPC_DADDU, rd, rs, rt);
++        break;
++    case DADDIU32:
++        check_insn_opc_removed(ctx, ISA_MIPS_R6);
++        check_insn(ctx, ISA_MIPS3);
++        check_mips_64(ctx);
++        mips32_op = OPC_DADDIU;
++        goto do_addi;
++#endif
+     case ADDIU32:
+         mips32_op = OPC_ADDIU;
+     do_addi:

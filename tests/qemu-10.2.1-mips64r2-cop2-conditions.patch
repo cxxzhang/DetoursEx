@@ -1,0 +1,52 @@
+--- a/target/mips/tcg/translate.c
++++ b/target/mips/tcg/translate.c
+@@ -11332,4 +11332,24 @@
+     FMT_DWL_L = 2
+ };
++
++#if defined(CONFIG_USER_ONLY) && defined(TARGET_MIPS64)
++static bool gen_diag_cop2(CPUMIPSState *env, DisasContext *ctx, unsigned cc,
++                          bool sense, bool likely, int32_t offset, bool micro)
++{
++    const char *cpu = env->cpu_model->name;
++    const char *mask = getenv("DETOURS_QEMU_COP2_CC");
++    if ((strcmp(cpu, "diag-mips64r2-micromips") &&
++         (micro || strcmp(cpu, "MIPS64R2-generic"))) ||
++        !mask || (strcmp(mask, "55") && strcmp(mask, "aa"))) {
++        return false;
++    }
++    unsigned conditions = !strcmp(mask, "55") ? 0x55 : 0xaa;
++    bool taken = ((conditions >> cc) & 1) == sense;
++    uint32_t branch = likely ? (taken ? OPC_BEQL : OPC_BNEL)
++                             : (taken ? OPC_BEQ : OPC_BNE);
++    gen_compute_branch(ctx, branch, 4, 0, 0, offset, 4);
++    return true;
++}
++#endif
+ 
+ #include "micromips_translate.c.inc"
+@@ -14861,4 +14881,10 @@
+         break;
+     case OPC_CP2:
++#if defined(CONFIG_USER_ONLY) && defined(TARGET_MIPS64)
++        if (rs == 8 && gen_diag_cop2(env, ctx, rt >> 2, rt & 1, rt & 2,
++                                     (int32_t)imm * 4, false)) {
++            break;
++        }
++#endif
+         check_insn(ctx, ASE_LMMI);
+         /* Note that these instructions use different fields.  */
+--- a/target/mips/tcg/micromips_translate.c.inc
++++ b/target/mips/tcg/micromips_translate.c.inc
+@@ -2465,4 +2465,11 @@
+         case BC2T:
+             check_insn_opc_removed(ctx, ISA_MIPS_R6);
++#if defined(CONFIG_USER_ONLY) && defined(TARGET_MIPS64)
++            if (!(ctx->opcode & 0x30000) &&
++                gen_diag_cop2(env, ctx, extract32(ctx->opcode, 18, 3),
++                              minor == BC2T, false, (int32_t)(int16_t)imm * 2, true)) {
++                break;
++            }
++#endif
+             /* COP2: Not implemented. */
+             generate_exception_err(ctx, EXCP_CpU, 2);

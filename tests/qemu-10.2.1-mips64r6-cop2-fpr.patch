@@ -1,0 +1,18 @@
+--- a/target/mips/tcg/translate.c
++++ b/target/mips/tcg/translate.c
+@@ -14862,3 +14862,15 @@
+     case OPC_CP2:
++#if defined(CONFIG_USER_ONLY) && defined(TARGET_MIPS64)
++        if ((rs == 9 || rs == 13) &&
++            (!strcmp(env->cpu_model->name, "I6400") ||
++             !strcmp(env->cpu_model->name, "I6500"))) {
++            const char *mode = getenv("DETOURS_QEMU_R6_COP2");
++            if (mode && !strcmp(mode, "fpr")) {
++                gen_compute_branch1_r6(ctx, rs == 9 ? OPC_BC1EQZ : OPC_BC1NEZ,
++                                       rt, (int32_t)imm * 4, 4);
++                break;
++            }
++        }
++#endif
+         check_insn(ctx, ASE_LMMI);
+         /* Note that these instructions use different fields.  */

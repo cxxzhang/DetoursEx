@@ -1,0 +1,60 @@
+--- a/target/loongarch/tcg/translate.c
++++ b/target/loongarch/tcg/translate.c
+@@ -282,13 +282,56 @@
+ #include "insn_trans/trans_privileged.c.inc"
+ #include "insn_trans/trans_vec.c.inc"
+ 
++#ifdef CONFIG_USER_ONLY
++static bool detours_translate_scr(DisasContext *ctx, uint32_t word)
++{
++    bool store = (word & 0xfffffc1e) == 0x00000800;
++    bool load = (word & 0xffffffc0) == 0x00000c00;
++    bool jump = (word & 0xfc0002e0) == 0x48000200;
++    if ((!store && !load && !jump) || ctx->va32) {
++        return false;
++    }
++    const char *mode = getenv("DETOURS_QEMU_JISCR0");
++    const char *link = getenv("DETOURS_QEMU_JISCR1");
++    bool scr1 = extract32(word, store ? 0 : load ? 5 : 8, 1);
++    bool observe_link = link && (!strcmp(link, "pc") || !strcmp(link, "next") || !strcmp(link, "unchanged"));
++    if (scr1 ? !observe_link : (!mode || strcmp(mode, "scr0"))) {
++        return false;
++    }
++    ptrdiff_t slot = scr1 ? offsetof(CPULoongArchState, lbt.scr1) : offsetof(CPULoongArchState, lbt.scr0);
++    if (store) {
++        tcg_gen_st_tl(gpr_src(ctx, extract32(word, 5, 5), EXT_NONE), tcg_env, slot);
++    } else {
++        TCGv value = tcg_temp_new();
++        tcg_gen_ld_tl(value, tcg_env, slot);
++        if (load) {
++            gen_set_gpr(extract32(word, 0, 5), value, EXT_NONE);
++        } else {
++            uint32_t words = (extract32(word, 0, 5) << 16) | extract32(word, 10, 16);
++            if (scr1 && strcmp(link, "unchanged")) {
++                uint64_t address = ctx->base.pc_next + (!strcmp(link, "next") ? 4 : 0);
++                tcg_gen_st_tl(tcg_constant_tl(address), tcg_env, offsetof(CPULoongArchState, lbt.scr0));
++            }
++            tcg_gen_addi_tl(cpu_pc, value, (int64_t)sextract32(words, 0, 21) * 4);
++            tcg_gen_lookup_and_goto_ptr();
++            ctx->base.is_jmp = DISAS_NORETURN;
++        }
++    }
++    return true;
++}
++#endif
++
+ static void loongarch_tr_translate_insn(DisasContextBase *dcbase, CPUState *cs)
+ {
+     DisasContext *ctx = container_of(dcbase, DisasContext, base);
+ 
+     ctx->opcode = translator_ldl(cpu_env(cs), &ctx->base, ctx->base.pc_next);
+ 
+-    if (!decode(ctx, ctx->opcode)) {
++    if (!decode(ctx, ctx->opcode)
++#ifdef CONFIG_USER_ONLY
++        && !detours_translate_scr(ctx, ctx->opcode)
++#endif
++    ) {
+         qemu_log_mask(LOG_UNIMP, "Error: unknown opcode. "
+                       "0x%" VADDR_PRIx ": 0x%x\n",
+                       ctx->base.pc_next, ctx->opcode);
